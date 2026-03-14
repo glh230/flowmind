@@ -1,0 +1,26 @@
+# FlowMind Frontend Dockerfile (Next.js standalone)
+FROM node:20-alpine AS base
+WORKDIR /app
+
+FROM base AS deps
+COPY src/frontend/package*.json ./
+RUN npm ci --only=production
+
+FROM base AS builder
+COPY src/frontend/package*.json ./
+RUN npm ci
+COPY src/frontend/ .
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN npm run build
+
+FROM base AS runner
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1
+RUN addgroup -S flowmind && adduser -S flowmind -G flowmind
+COPY --from=builder --chown=flowmind:flowmind /app/.next/standalone ./
+COPY --from=builder --chown=flowmind:flowmind /app/.next/static ./.next/static
+COPY --from=builder --chown=flowmind:flowmind /app/public ./public
+USER flowmind
+EXPOSE 3000
+ENV PORT=3000 HOSTNAME="0.0.0.0"
+CMD ["node", "server.js"]
